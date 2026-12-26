@@ -6760,7 +6760,7 @@ function buildStartHere() {
     <div class="sh-greeting">
       <div>
         <div class="sh-greeting-date">${dayName.toUpperCase()} · ${daysLeft !== '—' ? 'DAY ' + dayCount + ' OF ' + (dayCount + daysLeft - 1) : ''}</div>
-        <div class="sh-greeting-name">${(()=>{const h=new Date().getHours();const g=h<12?'Good morning':h<17?'Good afternoon':h<21?'Good evening':'Good night';const n=window._profileName||'Nikki';return g+', '+n+' 👊';})()}</div>
+        <div class="sh-greeting-name">${(()=>{const h=new Date().getHours();const g=h<12?'Good morning':h<17?'Good afternoon':h<21?'Good evening':'Good night';const n=window._profileName;return g+(n?', '+n:'')+' 👊';})()}</div>
       </div>
       <div class="sh-streak-card">
         <div class="sh-streak-val">${streak}🔥</div>
@@ -6932,7 +6932,18 @@ function getBadgeProgress(badge) {
 }
 
 function generateCoachBriefing(qAvg, avgDelta, daysLeft, streak) {
-  const focus = getWeakestDomain() || 'your weakest areas';
+  const weakest = getWeakestDomain();
+  const hasDate = daysLeft !== '—';
+  // Before there are quiz results or an exam date, say what to do first.
+  if (!weakest) {
+    return hasDate
+      ? `You have ${daysLeft} days until your exam. Take a short quiz today so I can see which domain needs the most work.`
+      : 'Start with a short quiz so I can see which domain needs the most work. Add your exam date too, and I’ll pace the plan.';
+  }
+  const focus = weakest.charAt(0).toUpperCase() + weakest.slice(1);
+  if (!hasDate) {
+    return `${focus} is your lowest quiz score so far, so start there today. Add your exam date and I’ll pace the rest of the plan.`;
+  }
 
   let scenario;
   if (streak === 0 && load('lastStudyDate')) {
