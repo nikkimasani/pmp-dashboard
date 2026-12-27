@@ -6223,6 +6223,7 @@ function buildQuiz() {
   if (!quizState.started) {
     const saved = load('quizHistory', { total:0, correct:0, byDomain:{} });
     area.innerHTML = `
+      ${reviewCardHTML()}
       <div class="quiz-stats">
         <div class="qs-card"><div class="qs-val">${saved.total}</div><div class="qs-lbl">Questions Answered</div></div>
         <div class="qs-card"><div class="qs-val" style="color:var(--green)">${saved.total ? Math.round(saved.correct/saved.total*100) : 0}%</div><div class="qs-lbl">Overall Score</div></div>
@@ -6306,8 +6307,47 @@ function renderQuestion() {
     </div>`;
 }
 
+// Missed questions come back after 1, 3 and 7 days. Three right answers in a row clears one.
+const REVIEW_DAYS = [1, 3, 7];
+const reviewKey = q => { let h = 0; for (const c of q.q) h = (h * 31 + c.charCodeAt(0)) | 0; return 'q' + (h >>> 0).toString(36); };
+const reviewDueAt = days => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + days); return d.getTime(); };
+function recordReview(q, right) {
+  const list = load('reviewList', {}), k = reviewKey(q), item = list[k];
+  if (!right) list[k] = { step: 0, due: reviewDueAt(REVIEW_DAYS[0]) };
+  else if (item && item.due <= Date.now()) {
+    const step = item.step + 1;
+    if (step >= REVIEW_DAYS.length) delete list[k];
+    else list[k] = { step, due: reviewDueAt(REVIEW_DAYS[step]) };
+  } else return;
+  save('reviewList', list);
+}
+function dueReviewQuestions() {
+  const list = load('reviewList', {});
+  return QUIZ_QUESTIONS.filter(q => { const it = list[reviewKey(q)]; return it && it.due <= Date.now(); });
+}
+function startReview() {
+  const qs = dueReviewQuestions().sort(() => Math.random() - 0.5);
+  if (!qs.length) return;
+  goToTab('quiz');
+  setTimeout(() => {
+    quizState = { ...quizState, questions: qs, current: 0, answers: new Array(qs.length).fill(null), started: true, filter: 'all' };
+    renderQuestion();
+  }, 200);
+}
+function reviewCardHTML() {
+  const list = load('reviewList', {}), waiting = Object.keys(list).length, due = dueReviewQuestions().length;
+  if (!waiting) return '';
+  const next = Math.min(...Object.values(list).map(x => x.due));
+  return `<div class="domain-card" id="review-card" style="border-left:3px solid var(--accent);margin-bottom:16px">
+    <div style="font-size:15px;font-weight:800">${due ? `${due} missed question${due === 1 ? '' : 's'} to try again today` : 'No missed questions due today'}</div>
+    <div style="font-size:12px;color:var(--t2);margin-top:4px">${due ? 'A question you miss comes back after 1, 3 and 7 days, until you get it right each time.' : `${waiting} waiting. The next one comes back ${new Date(next).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}.`}</div>
+    ${due ? '<button class="btn btn-p" style="margin-top:10px;min-height:44px" onclick="startReview()">Try them again</button>' : ''}
+  </div>`;
+}
+
 function selectAnswer(i) {
   quizState.answers[quizState.current] = i;
+  recordReview(quizState.questions[quizState.current], i === quizState.questions[quizState.current].ans);
   renderQuestion();
 }
 function nextQ() { if (quizState.current < quizState.questions.length - 1) { quizState.current++; renderQuestion(); } }
@@ -7695,6 +7735,7 @@ function finishMockExam() {
     if (ok) correct++;
     else {
       missed.push(i);
+      recordReview(q, false);
       const idx = QUIZ_QUESTIONS.indexOf(q);
       if (idx >= 0) {
         const k = 'mock_wrong_' + idx;
@@ -9343,6 +9384,7 @@ function buildWeakAreas() {
   const quizHist = load('quizHistory', {total:0,correct:0});
 
   el.innerHTML = `
+    ${reviewCardHTML()}
     <div class="g2" style="margin-bottom:20px">
       <div class="stat-card"><div class="stat-big" style="color:var(--accent)">${quizHist.total}</div><div style="font-size:11px;color:var(--t2)">Total Questions Answered</div></div>
       <div class="stat-card"><div class="stat-big" style="color:${quizHist.total&&quizHist.correct/quizHist.total>=0.7?'var(--green)':'var(--a4)'}">${quizHist.total ? Math.round(quizHist.correct/quizHist.total*100) : 0}%</div><div style="font-size:11px;color:var(--t2)">Overall Score</div></div>
